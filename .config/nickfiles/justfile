@@ -35,6 +35,61 @@ git *args:
     fi
     exec git --git-dir="$HOME/.nickfiles.git" --work-tree="$HOME" "$@"
 
+# Copy ~/.config/anki/_nick_anki.{css,js} into Anki & point every card template at them
+[no-exit-message]
+[group('anki')]
+anki-theme-sync:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    anki_connect="http://localhost:8765"
+    media_dir="$HOME/Library/Application Support/Anki2/User 1/collection.media"
+
+    # AnkiConnect is an Anki add-on that lets this script edit card templates; it only answers while Anki is open
+    open -g -a Anki
+    for _ in $(seq 30); do
+      curl -s "$anki_connect" >/dev/null && break
+      sleep 1
+    done
+    if ! curl -s "$anki_connect" >/dev/null; then
+      echo "❌ couldn't reach AnkiConnect. Is it installed? In Anki: Tools → Add-ons → Get Add-ons…" >&2
+      echo "   → enter code 2055492159, then restart Anki and run \`nickfiles anki-theme-sync\` again" >&2
+      exit 1
+    fi
+    ac() {
+      curl -s "$anki_connect" -X POST -d "$1"
+    }
+
+    # Copy the files in under a new version number, so Anki (& especially its phone apps) can't keep
+    # showing a cached copy of the old ones
+    old_js=$(find -E "$media_dir" -type f -regex '.*/_nick_anki\.[0-9]+\.js' | head -1)
+    if [ -n "$old_js" ]; then
+      old_version="${old_js##*_nick_anki.}"; old_version="${old_version%.js}"
+      new_version=$((old_version + 1))
+    else
+      new_version=1
+    fi
+    find -E "$media_dir" -type f -regex '.*/_nick_anki\.[0-9]+\.(js|css)' -delete
+    cp "$HOME/.config/anki/_nick_anki.css" "$media_dir/_nick_anki.$new_version.css"
+    cp "$HOME/.config/anki/_nick_anki.js" "$media_dir/_nick_anki.$new_version.js"
+
+    # Point the front of every card template at the new version
+    ac '{"action": "modelNames", "version": 6}' | jq -r '.result[]' | while IFS= read -r model; do
+      model_json=$(printf '%s' "$model" | jq -Rs '.')
+      templates=$(ac "{\"action\": \"modelTemplates\", \"version\": 6, \"params\": {\"modelName\": $model_json}}")
+      echo "$templates" | jq -r '.result | keys[]' | while IFS= read -r card; do
+        front=$(echo "$templates" | jq -r --arg card "$card" '.result[$card].Front')
+        new_front=$(echo "$front" | sed -E "s/_nick_anki\.[0-9]+\.(js|css)/_nick_anki.$new_version.\1/g")
+        if [ "$new_front" = "$front" ]; then
+          continue
+        fi
+        request=$(jq -n --arg model "$model" --arg card "$card" --arg front "$new_front" \
+          '{action: "updateModelTemplates", version: 6, params: {model: {name: $model, templates: {($card): {Front: $front}}}}}')
+        ac "$request" >/dev/null
+        echo "updated $model → $card"
+      done
+    done
+    echo "✅ Anki is using version $new_version of _nick_anki.css & _nick_anki.js"
+
 # Install/update homebrew & everything in ~/.Brewfile
 [group('installs & updates')]
 upstall-brew:
