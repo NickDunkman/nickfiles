@@ -113,6 +113,8 @@ rust: (_heading "Install/update rust")
 vscode-extensions: (_heading "Install/update the VS Code extensions")
     #!/usr/bin/env bash
     set -euo pipefail
+    # `code` runs on VS Code's built-in Node, which prints Node deprecation warnings (about VS Code's own code)
+    export NODE_NO_WARNINGS=1
     # extension IDs are case-insensitive, and `code --list-extensions` prints them lowercased
     wanted=$(grep -v '^#' "$HOME/.config/vscode/extensions.txt" | tr '[:upper:]' '[:lower:]' | sort -u)
     installed=$(code --list-extensions | tr '[:upper:]' '[:lower:]' | sort -u)
