@@ -189,7 +189,7 @@ secrets-file-push path:
 # Save a value to the `nickfiles-values` 1Password vault (type it when asked, or pipe it in)
 [no-exit-message]
 [group('secrets via 1password')]
-secrets-value-push name *_:
+secrets-value-push name:
     #!/usr/bin/env bash
     set -euo pipefail
     name="$1"
@@ -199,11 +199,6 @@ secrets-value-push name *_:
       exit 1
     fi
     # the value isn't an argument, since it would land in your shell history: type it hidden, or pipe it in
-    if [ $# -gt 1 ]; then
-      echo "❌ don't put the value on the command line (it'd be saved in your shell history)." >&2
-      echo "   run \`nickfiles secrets-value-push $name\` & type it when asked, or pipe it in" >&2
-      exit 1
-    fi
     if [ -t 0 ]; then
       read -rsp "Value for $name: " value
       echo
