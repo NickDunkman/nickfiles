@@ -186,6 +186,49 @@ secrets-file-push path:
       echo "✅ added ~/$title to 1Password"
     fi
 
+# Save a value to the `nickfiles-values` 1Password vault (leave out the value to type it hidden, or pipe it in)
+[no-exit-message]
+[group('secrets')]
+secrets-value-push name value="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    name="$1"
+    # names end up in `op://nickfiles-values/<name>/notesPlain` references, so keep them simple
+    if [[ ! $name =~ ^[A-Za-z0-9._-]+$ ]]; then
+      echo "❌ \"$name\" can only use letters, numbers, dots, dashes & underscores" >&2
+      exit 1
+    fi
+    # a value typed on the command line lands in your shell history, so prefer typing it hidden or piping it in
+    if [ -n "${2:-}" ]; then
+      value="$2"
+    elif [ -t 0 ]; then
+      read -rsp "Value for $name: " value
+      echo
+    else
+      value=$(cat)
+    fi
+    if [ -z "$value" ]; then
+      echo "❌ no value given" >&2
+      exit 1
+    fi
+    if [ "$(op account list --format json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)" -eq 0 ]; then
+      echo "❌ 1Password isn't set up yet (run \`nickfiles upstall-secrets\` for the steps)" >&2
+      exit 1
+    fi
+    # values go to `op` as JSON on stdin, never as command arguments (which other processes can see)
+    if item=$(op item get "$name" --vault "{{values_vault}}" --format json 2>/dev/null); then
+      printf '%s' "$item" \
+        | jq --rawfile value <(printf '%s' "$value") '.fields |= map(if .id == "notesPlain" then .value = $value else . end)' \
+        | op item edit "$name" --vault "{{values_vault}}" >/dev/null
+      echo "✅ updated $name in 1Password"
+    else
+      jq -n --arg title "$name" --rawfile value <(printf '%s' "$value") \
+        '{title: $title, category: "SECURE_NOTE", fields: [{id: "notesPlain", type: "STRING", purpose: "NOTES", label: "notesPlain", value: $value}]}' \
+        | op item create --vault "{{values_vault}}" - >/dev/null
+      echo "✅ added $name to 1Password"
+    fi
+    echo "   read it with: op read \"op://{{values_vault}}/$name/notesPlain\""
+
 # Import my GPG commit-signing key from the `nickfiles-values` 1Password vault, if GPG doesn't have it yet
 [group('installs & updates')]
 upstall-gpg-key:
