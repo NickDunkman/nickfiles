@@ -222,8 +222,20 @@ secrets-files-pull: (_heading "Copy the files in the `nickfiles-files` 1Password
     set -euo pipefail
     # `op account list` lists the app's accounts only when the CLI integration is on. (Most other
     # `op` commands ask to set up an account by hand when it's off, instead of failing.)
-    accounts=$(op account list --format json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)
-    if [ "${accounts:-0}" -eq 0 ]; then
+    op_accounts() {
+      op account list --format json 2>/dev/null | jq 'length' 2>/dev/null || echo 0
+    }
+    accounts=$(op_accounts)
+    # right after the Homebrew step updates 1Password, the app is still restarting: reopen it & give it a moment
+    if [ "$accounts" -eq 0 ] && [ -d /Applications/1Password.app ]; then
+      open -g -a 1Password
+      for _ in $(seq 20); do
+        sleep 1
+        accounts=$(op_accounts)
+        [ "$accounts" -gt 0 ] && break
+      done
+    fi
+    if [ "$accounts" -eq 0 ]; then
       cat >&2 <<'EOF'
     ⚠️  1Password isn't set up yet, so secrets were skipped.
          1. System Settings → Privacy & Security → Full Disk Access → turn on iTerm2,
