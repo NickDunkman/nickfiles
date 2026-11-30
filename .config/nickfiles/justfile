@@ -5,8 +5,6 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 # pass recipe arguments through as "$@", so quoting survives (e.g. `nickfiles git commit -m "two words"`)
 set positional-arguments
 
-nickfiles := env_var("HOME") / ".local/bin/nickfiles"
-
 # 1Password vaults: whole files that get written into ~ (documents titled with their path inside ~, e.g.
 # `.mailmap`), & values that recipes read with `op read` (e.g. the GPG key that `gpg-key` imports)
 files_vault := "nickfiles-files"
@@ -20,7 +18,7 @@ default:
 
 # Install & update everything. Safe to re-run any time.
 [group('main command')]
-upstall: _sudo-keepalive _pull homebrew secrets-files-pull gpg-key zsh-plugins iterm-settings macos-settings vscode-extensions python-and-friends node-and-friends rust claude docker-shell
+upstall: _sudo-keepalive homebrew secrets-files-pull gpg-key zsh-plugins iterm-settings macos-settings vscode-extensions python-and-friends node-and-friends rust claude docker-shell
     #!/usr/bin/env bash
     echo
     echo "✅ nickfiles upstall complete"
@@ -403,14 +401,6 @@ _sudo-keepalive:
     #!/usr/bin/env bash
     sudo -v
     while true; do sudo -n true; sleep 50; kill -0 "$PPID" || exit; done 2>/dev/null &
-
-# pulls down changes to nickfiles from github
-[private]
-_pull: (_heading "Pulling the latest nickfiles")
-    #!/usr/bin/env bash
-    if ! "{{nickfiles}}" git pull --ff-only; then
-      echo "⚠️  couldn't fast-forward nickfiles; continuing with what's checked out" >&2
-    fi
 
 # Print a heading before each step of `upstall` (& when running a step on its own), so the output is easy to scan
 [private]

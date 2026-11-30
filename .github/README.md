@@ -20,7 +20,7 @@ nickfiles upstall
 
 `nickfiles` runs recipes from [`~/.config/nickfiles/justfile`](../.config/nickfiles/justfile):
 
-- `nickfiles upstall` installs and updates everything: it pulls the latest nickfiles, then runs every install step. Re-run it any time.
+- `nickfiles upstall` installs and updates everything, using the nickfiles that's checked out. To get the latest first, run `nickfiles git pull`. Re-run it any time.
 - `nickfiles git <args>` runs git against the bare repo, e.g. `nickfiles git status`, `nickfiles git add ~/.zshrc`, `nickfiles git commit`.
 - `nickfiles` on its own lists the recipes and shows `git status`.
 

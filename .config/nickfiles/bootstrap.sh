@@ -50,7 +50,7 @@ nickfiles_git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 nickfiles_git fetch --quiet origin
 nickfiles_git branch --quiet --set-upstream-to=origin/main main
 
-# 5. Check the files out into $HOME (only the first time -- after that, `nickfiles upstall` pulls)
+# 5. Check the files out into $HOME (only the first time -- after that, update with `nickfiles git pull`)
 if [ -z "$(nickfiles_git ls-files)" ]; then
   say "Checking out nickfiles into $HOME"
   if ! nickfiles_git checkout 2>/dev/null; then
