@@ -18,7 +18,7 @@ default:
 
 # Install & update everything. Safe to re-run any time.
 [group('main command')]
-upstall: _sudo-keepalive homebrew secrets-files-pull gpg-key zsh-plugins iterm-settings macos-settings vscode-extensions python-and-friends node-and-friends rust claude docker-shell
+upstall: _sudo-keepalive homebrew secrets-files-pull gpg-key zsh-plugins iterm-settings macos-settings vscode-extensions python-and-friends node-and-friends rust claude
     #!/usr/bin/env bash
     echo
     echo "✅ nickfiles upstall complete"
@@ -41,9 +41,9 @@ git *args:
     fi
     exec git --git-dir="$HOME/.nickfiles.git" --work-tree="$HOME" "$@"
 
-# Install/update Claude Code CLI
+# Install/update the Claude Code CLI
 [group('installations')]
-claude: (_heading "Claude Code")
+claude: (_heading "Install/update the Claude Code CI")
     #!/usr/bin/env bash
     set -euo pipefail
     if command -v claude &>/dev/null; then
@@ -52,18 +52,9 @@ claude: (_heading "Claude Code")
       curl -fsSL https://claude.ai/install.sh | bash
     fi
 
-# Install/update docker-shell
-[group('installations')]
-docker-shell: python-and-friends (_heading "docker-shell")
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if ! command -v docker-shell &>/dev/null; then
-      uv tool install https://github.com/ewdicus/docker-shell/releases/download/v0.1.0/docker_shell-0.1.0-py3-none-any.whl
-    fi
-
 # Install/update homebrew & everything in ~/.Brewfile
 [group('installations')]
-homebrew: (_heading "Homebrew")
+homebrew: (_heading "Install/update homebrew & everything in ~/.Brewfile")
     #!/usr/bin/env bash
     set -uo pipefail
     brew update
@@ -80,7 +71,7 @@ homebrew: (_heading "Homebrew")
 
 # Install/update node & related tooling
 [group('installations')]
-node-and-friends: (_heading "Node")
+node-and-friends: (_heading "Install/update node & related tooling")
     #!/usr/bin/env bash
     set -euo pipefail
     eval "$(fnm env --shell bash)"
@@ -96,7 +87,7 @@ node-and-friends: (_heading "Node")
 
 # Install/update python & related tooling
 [group('installations')]
-python-and-friends: (_heading "Python")
+python-and-friends: (_heading "Install/update python & related tooling")
     #!/usr/bin/env bash
     set -euo pipefail
     # `python` & `python3` in ~/.local/bin run this version; projects pin their own (.python-version)
@@ -107,7 +98,7 @@ python-and-friends: (_heading "Python")
 
 # Install/update rust
 [group('installations')]
-rust: (_heading "Rust")
+rust: (_heading "Install/update rust")
     #!/usr/bin/env bash
     set -euo pipefail
     if command -v rustup &>/dev/null; then
@@ -119,7 +110,7 @@ rust: (_heading "Rust")
 
 # Install/update the VS Code extensions listed in ~/.config/vscode/extensions.txt
 [group('installations')]
-vscode-extensions: (_heading "VS Code extensions")
+vscode-extensions: (_heading "Install/update the VS Code extensions")
     #!/usr/bin/env bash
     set -euo pipefail
     # extension IDs are case-insensitive, and `code --list-extensions` prints them lowercased
@@ -132,12 +123,12 @@ vscode-extensions: (_heading "VS Code extensions")
 
 # Install/update zsh plugins
 [group('installations')]
-zsh-plugins: (_heading "zsh plugins")
+zsh-plugins: (_heading "Install/update zsh plugins")
     @SHELL_SESSIONS_DISABLE=1 zsh -i -c true
 
 # Set up my GPG commit-signing key
 [group('configuration')]
-gpg-key: (_heading "GPG signing key")
+gpg-key: (_heading "Set up my GPG commit-signing key")
     #!/usr/bin/env bash
     set -euo pipefail
     key=$(git config --global user.signingkey)
@@ -157,7 +148,7 @@ gpg-key: (_heading "GPG signing key")
 
 # Point iTerm2 at my preferences in ~/.config/iterm2
 [group('configuration')]
-iterm-settings: (_heading "iTerm2 settings")
+iterm-settings: (_heading "Point iTerm2 at my preferences")
     #!/usr/bin/env bash
     set -euo pipefail
     folder="$HOME/.config/iterm2"
@@ -173,7 +164,7 @@ iterm-settings: (_heading "iTerm2 settings")
 
 # Apply my macOS settings (Dock, Finder, keyboard, etc)
 [group('configuration')]
-macos-settings: (_heading "macOS settings")
+macos-settings: (_heading "Apply my macOS settings")
     #!/usr/bin/env bash
     set -euo pipefail
 
@@ -226,7 +217,7 @@ macos-settings: (_heading "macOS settings")
 
 # Copy the files in the `nickfiles-files` 1Password vault into ~
 [group('secrets via 1Password')]
-secrets-files-pull: (_heading "Secret files from 1Password")
+secrets-files-pull: (_heading "Copy the files in the `nickfiles-files` 1Password vault into ~")
     #!/usr/bin/env bash
     set -euo pipefail
     # `op account list` lists the app's accounts only when the CLI integration is on. (Most other
