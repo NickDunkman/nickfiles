@@ -8,13 +8,19 @@ set positional-arguments
 nickfiles := env_var("HOME") / ".local/bin/nickfiles"
 
 # 1Password vaults: whole files that get written into ~ (documents titled with their path inside ~, e.g.
-# `.mailmap`), & values that recipes read with `op read` (e.g. the GPG key that `upstall-gpg-key` imports)
+# `.mailmap`), & values that recipes read with `op read` (e.g. the GPG key that `gpg-key` imports)
 files_vault := "nickfiles-files"
 values_vault := "nickfiles-values"
 
+# Show recipe listing when `just` is run without any arguments
+[default]
+[private]
+default:
+    @"{{just_executable()}}" --justfile "{{justfile()}}" --list --unsorted
+
 # Install & update everything. Safe to re-run any time.
-[group('installs & updates')]
-upstall: _sudo-keepalive _pull upstall-brew secrets-files-pull upstall-gpg-key upstall-zsh-plugins upstall-iterm-settings upstall-macos-settings upstall-vscode-extensions upstall-python upstall-node upstall-rust upstall-claude upstall-docker
+[group('main command')]
+upstall: _sudo-keepalive _pull homebrew secrets-files-pull gpg-key zsh-plugins iterm-settings macos-settings vscode-extensions python-and-friends node-and-friends rust claude docker-shell
     #!/usr/bin/env bash
     echo
     echo "✅ nickfiles upstall complete"
@@ -37,64 +43,31 @@ git *args:
     fi
     exec git --git-dir="$HOME/.nickfiles.git" --work-tree="$HOME" "$@"
 
-# Copy ~/.config/anki/_nick_anki.{css,js} into Anki & point every card template at them
-[no-exit-message]
-[group('anki')]
-anki-theme-sync:
+# Install/update Claude Code CLI
+[group('installations')]
+claude:
     #!/usr/bin/env bash
     set -euo pipefail
-    anki_connect="http://localhost:8765"
-    media_dir="$HOME/Library/Application Support/Anki2/User 1/collection.media"
-
-    # AnkiConnect is an Anki add-on that lets this script edit card templates; it only answers while Anki is open
-    open -g -a Anki
-    for _ in $(seq 30); do
-      curl -s "$anki_connect" >/dev/null && break
-      sleep 1
-    done
-    if ! curl -s "$anki_connect" >/dev/null; then
-      echo "❌ couldn't reach AnkiConnect. Is it installed? In Anki: Tools → Add-ons → Get Add-ons…" >&2
-      echo "   → enter code 2055492159, then restart Anki and run \`nickfiles anki-theme-sync\` again" >&2
-      exit 1
-    fi
-    ac() {
-      curl -s "$anki_connect" -X POST -d "$1"
-    }
-
-    # Copy the files in under a new version number, so Anki (& especially its phone apps) can't keep
-    # showing a cached copy of the old ones
-    old_js=$(find -E "$media_dir" -type f -regex '.*/_nick_anki\.[0-9]+\.js' | head -1)
-    if [ -n "$old_js" ]; then
-      old_version="${old_js##*_nick_anki.}"; old_version="${old_version%.js}"
-      new_version=$((old_version + 1))
+    echo "==> Claude Code"
+    if command -v claude &>/dev/null; then
+      claude update
     else
-      new_version=1
+      curl -fsSL https://claude.ai/install.sh | bash
     fi
-    find -E "$media_dir" -type f -regex '.*/_nick_anki\.[0-9]+\.(js|css)' -delete
-    cp "$HOME/.config/anki/_nick_anki.css" "$media_dir/_nick_anki.$new_version.css"
-    cp "$HOME/.config/anki/_nick_anki.js" "$media_dir/_nick_anki.$new_version.js"
 
-    # Point the front of every card template at the new version
-    ac '{"action": "modelNames", "version": 6}' | jq -r '.result[]' | while IFS= read -r model; do
-      model_json=$(printf '%s' "$model" | jq -Rs '.')
-      templates=$(ac "{\"action\": \"modelTemplates\", \"version\": 6, \"params\": {\"modelName\": $model_json}}")
-      echo "$templates" | jq -r '.result | keys[]' | while IFS= read -r card; do
-        front=$(echo "$templates" | jq -r --arg card "$card" '.result[$card].Front')
-        new_front=$(echo "$front" | sed -E "s/_nick_anki\.[0-9]+\.(js|css)/_nick_anki.$new_version.\1/g")
-        if [ "$new_front" = "$front" ]; then
-          continue
-        fi
-        request=$(jq -n --arg model "$model" --arg card "$card" --arg front "$new_front" \
-          '{action: "updateModelTemplates", version: 6, params: {model: {name: $model, templates: {($card): {Front: $front}}}}}')
-        ac "$request" >/dev/null
-        echo "updated $model → $card"
-      done
-    done
-    echo "✅ Anki is using version $new_version of _nick_anki.css & _nick_anki.js"
+# Install/update docker-shell
+[group('installations')]
+docker-shell: python-and-friends
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "==> docker-shell"
+    if ! command -v docker-shell &>/dev/null; then
+      uv tool install https://github.com/ewdicus/docker-shell/releases/download/v0.1.0/docker_shell-0.1.0-py3-none-any.whl
+    fi
 
 # Install/update homebrew & everything in ~/.Brewfile
-[group('installs & updates')]
-upstall-brew:
+[group('installations')]
+homebrew:
     #!/usr/bin/env bash
     set -uo pipefail
     echo "==> Homebrew"
@@ -110,126 +83,71 @@ upstall-brew:
       mas upgrade || echo "⚠️ couldn't upgrade App Store apps" >&2
     fi
 
-# Write the files in the `nickfiles-files` 1Password vault into ~
-[group('secrets via 1password')]
-secrets-files-pull:
+# Install/update node & related tooling
+[group('installations')]
+node-and-friends:
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> Secrets from 1Password"
-    # `op account list` lists the app's accounts only when the CLI integration is on. (Most other
-    # `op` commands ask to set up an account by hand when it's off, instead of failing.)
-    accounts=$(op account list --format json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)
-    if [ "${accounts:-0}" -eq 0 ]; then
-      cat >&2 <<'EOF'
-    ⚠️  1Password isn't set up yet, so secrets were skipped.
-         1. System Settings → Privacy & Security → Full Disk Access → turn on iTerm2,
-            then quit iTerm2 (⌘Q) & reopen it. Otherwise macOS blocks `op` from reaching the 1Password app.
-         2. In the 1Password app, sign in
-         3. 1Password → Settings → Developer → turn on "Integrate with 1Password CLI"
-       Then run `nickfiles upstall` again.
-    EOF
-      exit 0
+    echo "==> Node"
+    eval "$(fnm env --shell bash)"
+    lts=$(fnm list-remote --lts --latest | awk '{print $1}')
+    if ! fnm list | grep -q "$lts"; then
+      fnm install "$lts"
+      fnm default "$lts"
     fi
-    if ! op vault get "{{files_vault}}" &>/dev/null; then
-      echo "⚠️  there's no \`{{files_vault}}\` vault in 1Password, so secrets were skipped" >&2
-      exit 0
+    fnm use "$(fnm default)"
+    # to add more global installs, tack them onto this line
+    npm install --global corepack
+    npm update --global
+
+# Install/update python & related tooling
+[group('installations')]
+python-and-friends:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "==> Python"
+    # `python` & `python3` in ~/.local/bin run this version; projects pin their own (.python-version)
+    version=3.14
+    uv python install "$version" --default --preview-features python-install-default
+    uv python upgrade "$version"
+    uv tool upgrade --all
+
+# Install/update rust
+[group('installations')]
+rust:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "==> Rust"
+    if command -v rustup &>/dev/null; then
+      rustup update
+    else
+      # ~/.cargo/bin is already on PATH (see ~/.config/zsh/path.zsh)
+      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
     fi
-    op document list --vault "{{files_vault}}" --format json | jq -r '.[].title' | while IFS= read -r path; do
-      # titles are paths inside ~, so refuse anything that could write outside it
-      if [[ $path == /* || $path == *..* ]]; then
-        echo "⚠️  skipping 1Password document \"$path\": its title must be a path inside ~" >&2
-        continue
-      fi
-      target="$HOME/$path"
-      mkdir -p "$(dirname "$target")"
-      new=$(mktemp "$target.XXXXXX")
-      op document get "$path" --vault "{{files_vault}}" --out-file "$new" --force >/dev/null
-      chmod 600 "$new"
-      if [ -f "$target" ] && cmp -s "$new" "$target"; then
-        rm "$new"
-      else
-        mv "$new" "$target"
-        echo "updated ~/$path"
-      fi
+
+# Install/update the VS Code extensions listed in ~/.config/vscode/extensions.txt
+[group('installations')]
+vscode-extensions:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "==> VS Code extensions"
+    # extension IDs are case-insensitive, and `code --list-extensions` prints them lowercased
+    wanted=$(grep -v '^#' "$HOME/.config/vscode/extensions.txt" | tr '[:upper:]' '[:lower:]' | sort -u)
+    installed=$(code --list-extensions | tr '[:upper:]' '[:lower:]' | sort -u)
+    for extension in $(comm -23 <(echo "$wanted") <(echo "$installed")); do
+      code --install-extension "$extension"
     done
+    code --update-extensions
 
-# Save a file to the `nickfiles-files` 1Password vault, e.g. `nickfiles secrets-file-push .mailmap`
-[no-exit-message]
-[group('secrets via 1password')]
-secrets-file-push path:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    # the document's title is the file's path inside ~ (`~/.mailmap` & `.mailmap` both work)
-    title="${1#"$HOME"/}"
-    file="$HOME/$title"
-    if [[ $title == /* || $title == *..* ]]; then
-      echo "❌ $1 isn't inside ~" >&2
-      exit 1
-    fi
-    if [ ! -f "$file" ]; then
-      echo "❌ ~/$title doesn't exist" >&2
-      exit 1
-    fi
-    if git --git-dir="$HOME/.nickfiles.git" --work-tree="$HOME" ls-files --error-unmatch -- "$title" &>/dev/null; then
-      echo "❌ ~/$title is in the public nickfiles repo, so it can't also be a secret" >&2
-      exit 1
-    fi
-    if [ "$(op account list --format json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)" -eq 0 ]; then
-      echo "❌ 1Password isn't set up yet (run \`nickfiles secrets-files-pull\` for the steps)" >&2
-      exit 1
-    fi
-    if op document list --vault "{{files_vault}}" --format json | jq -e --arg title "$title" 'any(.[]; .title == $title)' >/dev/null; then
-      op document edit "$title" "$file" --vault "{{files_vault}}" >/dev/null
-      echo "✅ updated ~/$title in 1Password"
-    else
-      op document create "$file" --vault "{{files_vault}}" --title "$title" --file-name "$(basename "$title")" >/dev/null
-      echo "✅ added ~/$title to 1Password"
-    fi
+# Install/update zsh plugins
+[group('installations')]
+zsh-plugins:
+    @echo "==> zsh plugins"
+    SHELL_SESSIONS_DISABLE=1 zsh -i -c true
 
-# Save a value to the `nickfiles-values` 1Password vault (type it when asked, or pipe it in)
-[no-exit-message]
-[group('secrets via 1password')]
-secrets-value-push name:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    name="$1"
-    # names end up in `op://nickfiles-values/<name>/notesPlain` references, so keep them simple
-    if [[ ! $name =~ ^[A-Za-z0-9-]+$ ]]; then
-      echo "❌ \"$name\" can only use letters, numbers & dashes" >&2
-      exit 1
-    fi
-    # the value isn't an argument, since it would land in your shell history: type it hidden, or pipe it in
-    if [ -t 0 ]; then
-      read -rsp "Value for $name: " value
-      echo
-    else
-      value=$(cat)
-    fi
-    if [ -z "$value" ]; then
-      echo "❌ no value given" >&2
-      exit 1
-    fi
-    if [ "$(op account list --format json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)" -eq 0 ]; then
-      echo "❌ 1Password isn't set up yet (run \`nickfiles secrets-files-pull\` for the steps)" >&2
-      exit 1
-    fi
-    # values go to `op` as JSON on stdin, never as command arguments (which other processes can see)
-    if item=$(op item get "$name" --vault "{{values_vault}}" --format json 2>/dev/null); then
-      printf '%s' "$item" \
-        | jq --rawfile value <(printf '%s' "$value") '.fields |= map(if .id == "notesPlain" then .value = $value else . end)' \
-        | op item edit "$name" --vault "{{values_vault}}" >/dev/null
-      echo "✅ updated $name in 1Password"
-    else
-      jq -n --arg title "$name" --rawfile value <(printf '%s' "$value") \
-        '{title: $title, category: "SECURE_NOTE", fields: [{id: "notesPlain", type: "STRING", purpose: "NOTES", label: "notesPlain", value: $value}]}' \
-        | op item create --vault "{{values_vault}}" - >/dev/null
-      echo "✅ added $name to 1Password"
-    fi
-    echo "   read it with: op read \"op://{{values_vault}}/$name/notesPlain\""
-
-# Import my GPG commit-signing key from the `nickfiles-values` 1Password vault, if GPG doesn't have it yet
-[group('installs & updates')]
-upstall-gpg-key:
+# Set up my GPG commit-signing key
+[group('configuration')]
+gpg-key:
     #!/usr/bin/env bash
     set -euo pipefail
     echo "==> GPG signing key"
@@ -248,15 +166,9 @@ upstall-gpg-key:
     echo "$fingerprint:6:" | gpg --import-ownertrust
     echo "imported GPG key $key"
 
-# Install/update zsh plugins
-[group('installs & updates')]
-upstall-zsh-plugins:
-    @echo "==> zsh plugins"
-    SHELL_SESSIONS_DISABLE=1 zsh -i -c true
-
 # Point iTerm2 at my preferences in ~/.config/iterm2
-[group('installs & updates')]
-upstall-iterm-settings:
+[group('configuration')]
+iterm-settings:
     #!/usr/bin/env bash
     set -euo pipefail
     echo "==> iTerm2"
@@ -271,9 +183,9 @@ upstall-iterm-settings:
     defaults write com.googlecode.iterm2 LoadPrefsFromCustomFolder -bool true
     echo "iTerm2 will now load prefs from $folder"
 
-# Apply my macOS settings (Dock, Finder, keyboard)
-[group('installs & updates')]
-upstall-macos-settings:
+# Apply my macOS settings (Dock, Finder, keyboard, etc)
+[group('configuration')]
+macos-settings:
     #!/usr/bin/env bash
     set -euo pipefail
     echo "==> macOS settings"
@@ -325,83 +237,177 @@ upstall-macos-settings:
     # Restart the Dock, Finder & menu bar so they pick up the new settings
     killall Dock Finder ControlCenter 2>/dev/null || true
 
-# Install/update the VS Code extensions in ~/.config/vscode/extensions.txt
-[group('installs & updates')]
-upstall-vscode-extensions:
+# Copy the files in the `nickfiles-files` 1Password vault into ~
+[group('secrets via 1Password')]
+secrets-files-pull:
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> VS Code extensions"
-    # extension IDs are case-insensitive, and `code --list-extensions` prints them lowercased
-    wanted=$(grep -v '^#' "$HOME/.config/vscode/extensions.txt" | tr '[:upper:]' '[:lower:]' | sort -u)
-    installed=$(code --list-extensions | tr '[:upper:]' '[:lower:]' | sort -u)
-    for extension in $(comm -23 <(echo "$wanted") <(echo "$installed")); do
-      code --install-extension "$extension"
+    echo "==> Secrets from 1Password"
+    # `op account list` lists the app's accounts only when the CLI integration is on. (Most other
+    # `op` commands ask to set up an account by hand when it's off, instead of failing.)
+    accounts=$(op account list --format json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)
+    if [ "${accounts:-0}" -eq 0 ]; then
+      cat >&2 <<'EOF'
+    ⚠️  1Password isn't set up yet, so secrets were skipped.
+         1. System Settings → Privacy & Security → Full Disk Access → turn on iTerm2,
+            then quit iTerm2 (⌘Q) & reopen it. Otherwise macOS blocks `op` from reaching the 1Password app.
+         2. In the 1Password app, sign in
+         3. 1Password → Settings → Developer → turn on "Integrate with 1Password CLI"
+       Then run `nickfiles upstall` again.
+    EOF
+      exit 0
+    fi
+    if ! op vault get "{{files_vault}}" &>/dev/null; then
+      echo "⚠️  there's no \`{{files_vault}}\` vault in 1Password, so secrets were skipped" >&2
+      exit 0
+    fi
+    op document list --vault "{{files_vault}}" --format json | jq -r '.[].title' | while IFS= read -r path; do
+      # titles are paths inside ~, so refuse anything that could write outside it
+      if [[ $path == /* || $path == *..* ]]; then
+        echo "⚠️  skipping 1Password document \"$path\": its title must be a path inside ~" >&2
+        continue
+      fi
+      target="$HOME/$path"
+      mkdir -p "$(dirname "$target")"
+      new=$(mktemp "$target.XXXXXX")
+      op document get "$path" --vault "{{files_vault}}" --out-file "$new" --force >/dev/null
+      chmod 600 "$new"
+      if [ -f "$target" ] && cmp -s "$new" "$target"; then
+        rm "$new"
+      else
+        mv "$new" "$target"
+        echo "updated ~/$path"
+      fi
     done
-    code --update-extensions
 
-# Install/update python & related tooling
-[group('installs & updates')]
-upstall-python:
+# Save a file to the `nickfiles-files` 1Password vault, e.g. `nickfiles secrets-file-push .mailmap`
+[no-exit-message]
+[group('secrets via 1Password')]
+secrets-file-push path:
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> Python"
-    # `python` & `python3` in ~/.local/bin run this version; projects pin their own (.python-version)
-    version=3.14
-    uv python install "$version" --default --preview-features python-install-default
-    uv python upgrade "$version"
-    uv tool upgrade --all
-
-# Install/update node & related tooling
-[group('installs & updates')]
-upstall-node:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "==> Node"
-    eval "$(fnm env --shell bash)"
-    lts=$(fnm list-remote --lts --latest | awk '{print $1}')
-    if ! fnm list | grep -q "$lts"; then
-      fnm install "$lts"
-      fnm default "$lts"
+    # the document's title is the file's path inside ~ (`~/.mailmap` & `.mailmap` both work)
+    title="${1#"$HOME"/}"
+    file="$HOME/$title"
+    if [[ $title == /* || $title == *..* ]]; then
+      echo "❌ $1 isn't inside ~" >&2
+      exit 1
     fi
-    fnm use "$(fnm default)"
-    # to add more global installs, tack them onto this line
-    npm install --global corepack
-    npm update --global
-
-# Install/update rust
-[group('installs & updates')]
-upstall-rust:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "==> Rust"
-    if command -v rustup &>/dev/null; then
-      rustup update
+    if [ ! -f "$file" ]; then
+      echo "❌ ~/$title doesn't exist" >&2
+      exit 1
+    fi
+    if git --git-dir="$HOME/.nickfiles.git" --work-tree="$HOME" ls-files --error-unmatch -- "$title" &>/dev/null; then
+      echo "❌ ~/$title is in the public nickfiles repo, so it can't also be a secret" >&2
+      exit 1
+    fi
+    if [ "$(op account list --format json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)" -eq 0 ]; then
+      echo "❌ 1Password isn't set up yet (run \`nickfiles secrets-files-pull\` for the steps)" >&2
+      exit 1
+    fi
+    if op document list --vault "{{files_vault}}" --format json | jq -e --arg title "$title" 'any(.[]; .title == $title)' >/dev/null; then
+      op document edit "$title" "$file" --vault "{{files_vault}}" >/dev/null
+      echo "✅ updated ~/$title in 1Password"
     else
-      # ~/.cargo/bin is already on PATH (see ~/.config/zsh/path.zsh)
-      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
+      op document create "$file" --vault "{{files_vault}}" --title "$title" --file-name "$(basename "$title")" >/dev/null
+      echo "✅ added ~/$title to 1Password"
     fi
 
-# Claude Code CLI
-[group('installs & updates')]
-upstall-claude:
+# Save a value to the `nickfiles-values` 1Password vault (type it when asked, or pipe it in)
+[no-exit-message]
+[group('secrets via 1Password')]
+secrets-value-push name:
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> Claude Code"
-    if command -v claude &>/dev/null; then
-      claude update
+    name="$1"
+    # names end up in `op://nickfiles-values/<name>/notesPlain` references, so keep them simple
+    if [[ ! $name =~ ^[A-Za-z0-9-]+$ ]]; then
+      echo "❌ \"$name\" can only use letters, numbers & dashes" >&2
+      exit 1
+    fi
+    # the value isn't an argument, since it would land in your shell history: type it hidden, or pipe it in
+    if [ -t 0 ]; then
+      read -rsp "Value for $name: " value
+      echo
     else
-      curl -fsSL https://claude.ai/install.sh | bash
+      value=$(cat)
     fi
+    if [ -z "$value" ]; then
+      echo "❌ no value given" >&2
+      exit 1
+    fi
+    if [ "$(op account list --format json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)" -eq 0 ]; then
+      echo "❌ 1Password isn't set up yet (run \`nickfiles secrets-files-pull\` for the steps)" >&2
+      exit 1
+    fi
+    # values go to `op` as JSON on stdin, never as command arguments (which other processes can see)
+    if item=$(op item get "$name" --vault "{{values_vault}}" --format json 2>/dev/null); then
+      printf '%s' "$item" \
+        | jq --rawfile value <(printf '%s' "$value") '.fields |= map(if .id == "notesPlain" then .value = $value else . end)' \
+        | op item edit "$name" --vault "{{values_vault}}" >/dev/null
+      echo "✅ updated $name in 1Password"
+    else
+      jq -n --arg title "$name" --rawfile value <(printf '%s' "$value") \
+        '{title: $title, category: "SECURE_NOTE", fields: [{id: "notesPlain", type: "STRING", purpose: "NOTES", label: "notesPlain", value: $value}]}' \
+        | op item create --vault "{{values_vault}}" - >/dev/null
+      echo "✅ added $name to 1Password"
+    fi
+    echo "   read it with: op read \"op://{{values_vault}}/$name/notesPlain\""
 
-# Install/update docker-related things, like docker-shell
-[group('installs & updates')]
-upstall-docker: upstall-python
+# Cut a new version of ~/.config/anki/_nick_anki.{css,js} into Anki & update all card templates
+[no-exit-message]
+[group('miscellaneous')]
+anki-theme-sync:
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> docker-shell"
-    if ! command -v docker-shell &>/dev/null; then
-      uv tool install https://github.com/ewdicus/docker-shell/releases/download/v0.1.0/docker_shell-0.1.0-py3-none-any.whl
+    anki_connect="http://localhost:8765"
+    media_dir="$HOME/Library/Application Support/Anki2/User 1/collection.media"
+
+    # AnkiConnect is an Anki add-on that lets this script edit card templates; it only answers while Anki is open
+    open -g -a Anki
+    for _ in $(seq 30); do
+      curl -s "$anki_connect" >/dev/null && break
+      sleep 1
+    done
+    if ! curl -s "$anki_connect" >/dev/null; then
+      echo "❌ couldn't reach AnkiConnect. Is it installed? In Anki: Tools → Add-ons → Get Add-ons…" >&2
+      echo "   → enter code 2055492159, then restart Anki and run \`nickfiles anki-theme-sync\` again" >&2
+      exit 1
     fi
+    ac() {
+      curl -s "$anki_connect" -X POST -d "$1"
+    }
+
+    # Copy the files in under a new version number, so Anki (& especially its phone apps) can't keep
+    # showing a cached copy of the old ones
+    old_js=$(find -E "$media_dir" -type f -regex '.*/_nick_anki\.[0-9]+\.js' | head -1)
+    if [ -n "$old_js" ]; then
+      old_version="${old_js##*_nick_anki.}"; old_version="${old_version%.js}"
+      new_version=$((old_version + 1))
+    else
+      new_version=1
+    fi
+    find -E "$media_dir" -type f -regex '.*/_nick_anki\.[0-9]+\.(js|css)' -delete
+    cp "$HOME/.config/anki/_nick_anki.css" "$media_dir/_nick_anki.$new_version.css"
+    cp "$HOME/.config/anki/_nick_anki.js" "$media_dir/_nick_anki.$new_version.js"
+
+    # Point the front of every card template at the new version
+    ac '{"action": "modelNames", "version": 6}' | jq -r '.result[]' | while IFS= read -r model; do
+      model_json=$(printf '%s' "$model" | jq -Rs '.')
+      templates=$(ac "{\"action\": \"modelTemplates\", \"version\": 6, \"params\": {\"modelName\": $model_json}}")
+      echo "$templates" | jq -r '.result | keys[]' | while IFS= read -r card; do
+        front=$(echo "$templates" | jq -r --arg card "$card" '.result[$card].Front')
+        new_front=$(echo "$front" | sed -E "s/_nick_anki\.[0-9]+\.(js|css)/_nick_anki.$new_version.\1/g")
+        if [ "$new_front" = "$front" ]; then
+          continue
+        fi
+        request=$(jq -n --arg model "$model" --arg card "$card" --arg front "$new_front" \
+          '{action: "updateModelTemplates", version: 6, params: {model: {name: $model, templates: {($card): {Front: $front}}}}}')
+        ac "$request" >/dev/null
+        echo "updated $model → $card"
+      done
+    done
+    echo "✅ Anki is using version $new_version of _nick_anki.css & _nick_anki.js"
 
 # some installers (e.g. .pkg casks) need sudo: ask once, then keep it alive until `just` exits
 [private]

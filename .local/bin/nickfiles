@@ -3,18 +3,9 @@
 #
 #   nickfiles upstall        install & update everything
 #   nickfiles git <args>     git against the bare repo in ~/.nickfiles.git, with $HOME as the work tree
-#   nickfiles                list the recipes and show `git status`
+#   nickfiles                list the recipes
 
 NICKFILES_DIR="${NICKFILES_DIR:-$HOME/.config/nickfiles}"
 export NICKFILES_DIR
 
-nickfiles_just() {
-  just --justfile "$NICKFILES_DIR/justfile" --working-directory "$HOME" "$@"
-}
-
-if [ $# -eq 0 ]; then
-  nickfiles_just --list
-  exit
-fi
-
-nickfiles_just "$@"
+exec just --justfile "$NICKFILES_DIR/justfile" --working-directory "$HOME" "$@"

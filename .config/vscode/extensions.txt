@@ -1,4 +1,4 @@
-# VS Code extensions that `nickfiles upstall-vscode-extensions` installs (one ID per line).
+# VS Code extensions that `nickfiles vscode-extensions` installs (one ID per line).
 # Get the IDs of what's installed with `code --list-extensions`.
 anthropic.claude-code
 arcanis.vscode-zipfs
