@@ -437,7 +437,7 @@ _heading title:
     full=$(printf '━%.0s' $(seq "$width"))
     rule=$(printf '━%.0s' $(seq "$rest"))
     if [ -t 1 ]; then
-      printf '\n\033[1;33m%s\n━━━ %s %s\n%s\033[0m\n' "$full" "$title" "$rule" "$full"
+      printf '\n\n\033[1;33m%s\n━━━ %s %s\n%s\033[0m\n' "$full" "$title" "$rule" "$full"
     else
-      printf '\n%s\n━━━ %s %s\n%s\n' "$full" "$title" "$rule" "$full"
+      printf '\n\n%s\n━━━ %s %s\n%s\n' "$full" "$title" "$rule" "$full"
     fi
