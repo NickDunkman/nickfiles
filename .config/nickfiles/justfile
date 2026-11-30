@@ -14,7 +14,7 @@ values_vault := "nickfiles-values"
 
 # Install & update everything. Safe to re-run any time.
 [group('installs & updates')]
-upstall: _sudo-keepalive _pull upstall-brew upstall-secrets upstall-gpg-key upstall-zsh-plugins upstall-iterm-settings upstall-macos-settings upstall-vscode-extensions upstall-python upstall-node upstall-rust upstall-claude upstall-docker
+upstall: _sudo-keepalive _pull upstall-brew secrets-files-pull upstall-gpg-key upstall-zsh-plugins upstall-iterm-settings upstall-macos-settings upstall-vscode-extensions upstall-python upstall-node upstall-rust upstall-claude upstall-docker
     #!/usr/bin/env bash
     echo
     echo "✅ nickfiles upstall complete"
@@ -112,7 +112,7 @@ upstall-brew:
 
 # Write the files in the `nickfiles-files` 1Password vault into ~
 [group('installs & updates')]
-upstall-secrets:
+secrets-files-pull:
     #!/usr/bin/env bash
     set -euo pipefail
     echo "==> Secrets from 1Password"
@@ -175,7 +175,7 @@ secrets-file-push path:
       exit 1
     fi
     if [ "$(op account list --format json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)" -eq 0 ]; then
-      echo "❌ 1Password isn't set up yet (run \`nickfiles upstall-secrets\` for the steps)" >&2
+      echo "❌ 1Password isn't set up yet (run \`nickfiles secrets-files-pull\` for the steps)" >&2
       exit 1
     fi
     if op document list --vault "{{files_vault}}" --format json | jq -e --arg title "$title" 'any(.[]; .title == $title)' >/dev/null; then
@@ -212,7 +212,7 @@ secrets-value-push name value="":
       exit 1
     fi
     if [ "$(op account list --format json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)" -eq 0 ]; then
-      echo "❌ 1Password isn't set up yet (run \`nickfiles upstall-secrets\` for the steps)" >&2
+      echo "❌ 1Password isn't set up yet (run \`nickfiles secrets-files-pull\` for the steps)" >&2
       exit 1
     fi
     # values go to `op` as JSON on stdin, never as command arguments (which other processes can see)
