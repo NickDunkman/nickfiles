@@ -186,22 +186,25 @@ secrets-file-push path:
       echo "✅ added ~/$title to 1Password"
     fi
 
-# Save a value to the `nickfiles-values` 1Password vault (leave out the value to type it hidden, or pipe it in)
+# Save a value to the `nickfiles-values` 1Password vault (type it when asked, or pipe it in)
 [no-exit-message]
 [group('secrets via 1password')]
-secrets-value-push name value="":
+secrets-value-push name *_:
     #!/usr/bin/env bash
     set -euo pipefail
     name="$1"
     # names end up in `op://nickfiles-values/<name>/notesPlain` references, so keep them simple
-    if [[ ! $name =~ ^[A-Za-z0-9._-]+$ ]]; then
-      echo "❌ \"$name\" can only use letters, numbers, dots, dashes & underscores" >&2
+    if [[ ! $name =~ ^[A-Za-z0-9-]+$ ]]; then
+      echo "❌ \"$name\" can only use letters, numbers & dashes" >&2
       exit 1
     fi
-    # a value typed on the command line lands in your shell history, so prefer typing it hidden or piping it in
-    if [ -n "${2:-}" ]; then
-      value="$2"
-    elif [ -t 0 ]; then
+    # the value isn't an argument, since it would land in your shell history: type it hidden, or pipe it in
+    if [ $# -gt 1 ]; then
+      echo "❌ don't put the value on the command line (it'd be saved in your shell history)." >&2
+      echo "   run \`nickfiles secrets-value-push $name\` & type it when asked, or pipe it in" >&2
+      exit 1
+    fi
+    if [ -t 0 ]; then
       read -rsp "Value for $name: " value
       echo
     else
