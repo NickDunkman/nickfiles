@@ -11,7 +11,7 @@ nickfiles := env_var("HOME") / ".local/bin/nickfiles"
 # & values that recipes use (e.g. the GPG key that `upstall-gpg-key` imports)
 files_vault := "nickfiles-files"
 values_vault := "nickfiles-values"
-gpg_key_document := "GPG signing key"
+gpg_key_document := "gpg-signing-key"
 
 # Install & update everything. Safe to re-run any time.
 [group('installs & updates')]
