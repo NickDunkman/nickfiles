@@ -7,7 +7,10 @@ set positional-arguments
 
 nickfiles := env_var("HOME") / ".local/bin/nickfiles"
 
-# the one document in the `nickfiles` 1Password vault that isn't a file: `upstall-gpg-key` imports it into GPG
+# 1Password vaults: whole files that get written into ~ (each titled with its path inside ~, e.g. `.mailmap`),
+# & values that recipes use (e.g. the GPG key that `upstall-gpg-key` imports)
+files_vault := "nickfiles-files"
+values_vault := "nickfiles-values"
 gpg_key_document := "GPG signing key"
 
 # Install & update everything. Safe to re-run any time.
@@ -108,8 +111,7 @@ upstall-brew:
       mas upgrade || echo "⚠️ couldn't upgrade App Store apps" >&2
     fi
 
-# each document in the `nickfiles` vault is titled with its path inside ~, e.g. `.mailmap`
-# Write the files in the `nickfiles` 1Password vault into ~
+# Write the files in the `nickfiles-files` 1Password vault into ~
 [group('installs & updates')]
 upstall-secrets:
     #!/usr/bin/env bash
@@ -129,11 +131,11 @@ upstall-secrets:
     EOF
       exit 0
     fi
-    if ! op vault get nickfiles &>/dev/null; then
-      echo "⚠️  there's no \`nickfiles\` vault in 1Password, so secrets were skipped" >&2
+    if ! op vault get "{{files_vault}}" &>/dev/null; then
+      echo "⚠️  there's no \`{{files_vault}}\` vault in 1Password, so secrets were skipped" >&2
       exit 0
     fi
-    op document list --vault nickfiles --format json | jq -r '.[].title | select(. != "{{gpg_key_document}}")' | while IFS= read -r path; do
+    op document list --vault "{{files_vault}}" --format json | jq -r '.[].title' | while IFS= read -r path; do
       # titles are paths inside ~, so refuse anything that could write outside it
       if [[ $path == /* || $path == *..* ]]; then
         echo "⚠️  skipping 1Password document \"$path\": its title must be a path inside ~" >&2
@@ -142,7 +144,7 @@ upstall-secrets:
       target="$HOME/$path"
       mkdir -p "$(dirname "$target")"
       new=$(mktemp "$target.XXXXXX")
-      op document get "$path" --vault nickfiles --out-file "$new" --force >/dev/null
+      op document get "$path" --vault "{{files_vault}}" --out-file "$new" --force >/dev/null
       chmod 600 "$new"
       if [ -f "$target" ] && cmp -s "$new" "$target"; then
         rm "$new"
@@ -152,7 +154,7 @@ upstall-secrets:
       fi
     done
 
-# Save a file to the `nickfiles` 1Password vault, e.g. `nickfiles secrets-file-push .mailmap`
+# Save a file to the `nickfiles-files` 1Password vault, e.g. `nickfiles secrets-file-push .mailmap`
 [no-exit-message]
 [group('secrets')]
 secrets-file-push path:
@@ -177,15 +179,15 @@ secrets-file-push path:
       echo "❌ 1Password isn't set up yet (run \`nickfiles upstall-secrets\` for the steps)" >&2
       exit 1
     fi
-    if op document list --vault nickfiles --format json | jq -e --arg title "$title" 'any(.[]; .title == $title)' >/dev/null; then
-      op document edit "$title" "$file" --vault nickfiles >/dev/null
+    if op document list --vault "{{files_vault}}" --format json | jq -e --arg title "$title" 'any(.[]; .title == $title)' >/dev/null; then
+      op document edit "$title" "$file" --vault "{{files_vault}}" >/dev/null
       echo "✅ updated ~/$title in 1Password"
     else
-      op document create "$file" --vault nickfiles --title "$title" --file-name "$(basename "$title")" >/dev/null
+      op document create "$file" --vault "{{files_vault}}" --title "$title" --file-name "$(basename "$title")" >/dev/null
       echo "✅ added ~/$title to 1Password"
     fi
 
-# Import my GPG commit-signing key from the `nickfiles` 1Password vault, if GPG doesn't have it yet
+# Import my GPG commit-signing key from the `nickfiles-values` 1Password vault, if GPG doesn't have it yet
 [group('installs & updates')]
 upstall-gpg-key:
     #!/usr/bin/env bash
@@ -200,7 +202,7 @@ upstall-gpg-key:
       echo "⚠️  skipped importing GPG key $key: 1Password isn't set up yet (see the secrets step above)" >&2
       exit 0
     fi
-    op document get "{{gpg_key_document}}" --vault nickfiles | gpg --batch --import
+    op document get "{{gpg_key_document}}" --vault "{{values_vault}}" | gpg --batch --import
     # mark it as my own key, so signatures show as trusted
     fingerprint=$(gpg --with-colons --list-keys "$key" | awk -F: '/^fpr/ { print $10; exit }')
     echo "$fingerprint:6:" | gpg --import-ownertrust
