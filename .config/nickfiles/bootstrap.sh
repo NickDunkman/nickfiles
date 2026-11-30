@@ -44,7 +44,6 @@ if [ ! -d "$NICKFILES_GIT_DIR" ]; then
   git clone --bare "$REPO_HTTPS" "$NICKFILES_GIT_DIR"
 fi
 nickfiles_git config status.showUntrackedFiles no
-nickfiles_git config core.hooksPath "$HOME/.config/nickfiles/hooks"
 nickfiles_git config remote.origin.pushurl "$REPO_SSH"
 # bare clones don't set up remote-tracking branches
 nickfiles_git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
