@@ -12,6 +12,9 @@ if (( CURRENT == 2 )); then
     recipes+=("${line%% *}:${${line#*\# }}")
   done
   _describe 'nickfiles recipe' recipes
+elif [[ $words[2] == secrets-file-push ]]; then
+  # paths are inside ~
+  _files -W ~
 elif [[ $words[2] == git ]]; then
   local -x GIT_DIR=$HOME/.nickfiles.git GIT_WORK_TREE=$HOME
   shift words

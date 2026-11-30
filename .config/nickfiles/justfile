@@ -152,6 +152,39 @@ upstall-secrets:
       fi
     done
 
+# Save a file to the `nickfiles` 1Password vault, e.g. `nickfiles secrets-file-push .mailmap`
+[no-exit-message]
+[group('secrets')]
+secrets-file-push path:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # the document's title is the file's path inside ~ (`~/.mailmap` & `.mailmap` both work)
+    title="${1#"$HOME"/}"
+    file="$HOME/$title"
+    if [[ $title == /* || $title == *..* ]]; then
+      echo "❌ $1 isn't inside ~" >&2
+      exit 1
+    fi
+    if [ ! -f "$file" ]; then
+      echo "❌ ~/$title doesn't exist" >&2
+      exit 1
+    fi
+    if git --git-dir="$HOME/.nickfiles.git" --work-tree="$HOME" ls-files --error-unmatch -- "$title" &>/dev/null; then
+      echo "❌ ~/$title is in the public nickfiles repo, so it can't also be a secret" >&2
+      exit 1
+    fi
+    if [ "$(op account list --format json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)" -eq 0 ]; then
+      echo "❌ 1Password isn't set up yet (run \`nickfiles upstall-secrets\` for the steps)" >&2
+      exit 1
+    fi
+    if op document list --vault nickfiles --format json | jq -e --arg title "$title" 'any(.[]; .title == $title)' >/dev/null; then
+      op document edit "$title" "$file" --vault nickfiles >/dev/null
+      echo "✅ updated ~/$title in 1Password"
+    else
+      op document create "$file" --vault nickfiles --title "$title" --file-name "$(basename "$title")" >/dev/null
+      echo "✅ added ~/$title to 1Password"
+    fi
+
 # Import my GPG commit-signing key from the `nickfiles` 1Password vault, if GPG doesn't have it yet
 [group('installs & updates')]
 upstall-gpg-key:
