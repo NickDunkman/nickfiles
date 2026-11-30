@@ -111,7 +111,7 @@ upstall-brew:
     fi
 
 # Write the files in the `nickfiles-files` 1Password vault into ~
-[group('installs & updates')]
+[group('secrets via 1password')]
 secrets-files-pull:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -155,7 +155,7 @@ secrets-files-pull:
 
 # Save a file to the `nickfiles-files` 1Password vault, e.g. `nickfiles secrets-file-push .mailmap`
 [no-exit-message]
-[group('secrets')]
+[group('secrets via 1password')]
 secrets-file-push path:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -188,7 +188,7 @@ secrets-file-push path:
 
 # Save a value to the `nickfiles-values` 1Password vault (leave out the value to type it hidden, or pipe it in)
 [no-exit-message]
-[group('secrets')]
+[group('secrets via 1password')]
 secrets-value-push name value="":
     #!/usr/bin/env bash
     set -euo pipefail
