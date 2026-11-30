@@ -27,4 +27,5 @@ stylelint.vscode-stylelint
 unifiedjs.vscode-mdx
 vitest.explorer
 vscodevim.vim
+yoavbls.pretty-ts-errors
 yzhang.markdown-all-in-one
