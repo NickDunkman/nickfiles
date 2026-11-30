@@ -45,10 +45,9 @@ git *args:
 
 # Install/update Claude Code CLI
 [group('installations')]
-claude:
+claude: (_heading "Claude Code")
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> Claude Code"
     if command -v claude &>/dev/null; then
       claude update
     else
@@ -57,20 +56,18 @@ claude:
 
 # Install/update docker-shell
 [group('installations')]
-docker-shell: python-and-friends
+docker-shell: python-and-friends (_heading "docker-shell")
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> docker-shell"
     if ! command -v docker-shell &>/dev/null; then
       uv tool install https://github.com/ewdicus/docker-shell/releases/download/v0.1.0/docker_shell-0.1.0-py3-none-any.whl
     fi
 
 # Install/update homebrew & everything in ~/.Brewfile
 [group('installations')]
-homebrew:
+homebrew: (_heading "Homebrew")
     #!/usr/bin/env bash
     set -uo pipefail
-    echo "==> Homebrew"
     brew update
     # keep going if some entries fail (e.g. App Store apps before signing in to the App Store)
     if ! brew bundle --global; then
@@ -85,10 +82,9 @@ homebrew:
 
 # Install/update node & related tooling
 [group('installations')]
-node-and-friends:
+node-and-friends: (_heading "Node")
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> Node"
     eval "$(fnm env --shell bash)"
     lts=$(fnm list-remote --lts --latest | awk '{print $1}')
     if ! fnm list | grep -q "$lts"; then
@@ -102,10 +98,9 @@ node-and-friends:
 
 # Install/update python & related tooling
 [group('installations')]
-python-and-friends:
+python-and-friends: (_heading "Python")
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> Python"
     # `python` & `python3` in ~/.local/bin run this version; projects pin their own (.python-version)
     version=3.14
     uv python install "$version" --default --preview-features python-install-default
@@ -114,10 +109,9 @@ python-and-friends:
 
 # Install/update rust
 [group('installations')]
-rust:
+rust: (_heading "Rust")
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> Rust"
     if command -v rustup &>/dev/null; then
       rustup update
     else
@@ -127,10 +121,9 @@ rust:
 
 # Install/update the VS Code extensions listed in ~/.config/vscode/extensions.txt
 [group('installations')]
-vscode-extensions:
+vscode-extensions: (_heading "VS Code extensions")
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> VS Code extensions"
     # extension IDs are case-insensitive, and `code --list-extensions` prints them lowercased
     wanted=$(grep -v '^#' "$HOME/.config/vscode/extensions.txt" | tr '[:upper:]' '[:lower:]' | sort -u)
     installed=$(code --list-extensions | tr '[:upper:]' '[:lower:]' | sort -u)
@@ -141,16 +134,14 @@ vscode-extensions:
 
 # Install/update zsh plugins
 [group('installations')]
-zsh-plugins:
-    @echo "==> zsh plugins"
-    SHELL_SESSIONS_DISABLE=1 zsh -i -c true
+zsh-plugins: (_heading "zsh plugins")
+    @SHELL_SESSIONS_DISABLE=1 zsh -i -c true
 
 # Set up my GPG commit-signing key
 [group('configuration')]
-gpg-key:
+gpg-key: (_heading "GPG signing key")
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> GPG signing key"
     key=$(git config --global user.signingkey)
     if gpg --list-secret-keys "$key" &>/dev/null; then
       echo "already have GPG key $key"
@@ -168,10 +159,9 @@ gpg-key:
 
 # Point iTerm2 at my preferences in ~/.config/iterm2
 [group('configuration')]
-iterm-settings:
+iterm-settings: (_heading "iTerm2 settings")
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> iTerm2"
     folder="$HOME/.config/iterm2"
     current_folder=$(defaults read com.googlecode.iterm2 PrefsCustomFolder 2>/dev/null || true)
     loading=$(defaults read com.googlecode.iterm2 LoadPrefsFromCustomFolder 2>/dev/null || echo 0)
@@ -185,10 +175,9 @@ iterm-settings:
 
 # Apply my macOS settings (Dock, Finder, keyboard, etc)
 [group('configuration')]
-macos-settings:
+macos-settings: (_heading "macOS settings")
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> macOS settings"
 
     # Appearance: always dark mode (fully takes effect at the next login)
     defaults write NSGlobalDomain AppleInterfaceStyle -string Dark
@@ -239,10 +228,9 @@ macos-settings:
 
 # Copy the files in the `nickfiles-files` 1Password vault into ~
 [group('secrets via 1Password')]
-secrets-files-pull:
+secrets-files-pull: (_heading "Secret files from 1Password")
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "==> Secrets from 1Password"
     # `op account list` lists the app's accounts only when the CLI integration is on. (Most other
     # `op` commands ask to set up an account by hand when it's off, instead of failing.)
     accounts=$(op account list --format json 2>/dev/null | jq 'length' 2>/dev/null || echo 0)
@@ -418,9 +406,38 @@ _sudo-keepalive:
 
 # pulls down changes to nickfiles from github
 [private]
-_pull:
+_pull: (_heading "Pulling the latest nickfiles")
     #!/usr/bin/env bash
-    echo "==> Pulling the latest nickfiles"
     if ! "{{nickfiles}}" git pull --ff-only; then
       echo "⚠️  couldn't fast-forward nickfiles; continuing with what's checked out" >&2
+    fi
+
+# Print a heading before each step of `upstall` (& when running a step on its own), so the output is easy to scan
+[private]
+_heading title:
+    #!/usr/bin/env bash
+    # nickfiles: step heading (~/.local/bin/nickfiles counts these lines in a dry run, to number the steps)
+    title="$1"
+    # number the step ("3/13: Homebrew") with the counter ~/.local/bin/nickfiles sets up for this run
+    if [ -f "${NICKFILES_STEPS:-}" ]; then
+      read -r step total < "$NICKFILES_STEPS"
+      step=$((step + 1))
+      echo "$step $total" > "$NICKFILES_STEPS"
+      title="$step/$total: $title"
+    fi
+    # fill the terminal's width (or 75 when the output isn't going to a terminal): "━━━ " + title + " " + the rest
+    width=75
+    if [ -t 1 ] && size=$(stty size < /dev/tty 2>/dev/null) && [ "${size#* }" -gt 0 ]; then
+      width=${size#* }
+    fi
+    rest=$((width - 5 - ${#title}))
+    if [ "$rest" -lt 1 ]; then
+      rest=1
+    fi
+    full=$(printf '━%.0s' $(seq "$width"))
+    rule=$(printf '━%.0s' $(seq "$rest"))
+    if [ -t 1 ]; then
+      printf '\n\033[1;33m%s\n━━━ %s %s\n%s\033[0m\n' "$full" "$title" "$rule" "$full"
+    else
+      printf '\n%s\n━━━ %s %s\n%s\n' "$full" "$title" "$rule" "$full"
     fi

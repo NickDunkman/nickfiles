@@ -8,4 +8,17 @@
 NICKFILES_DIR="${NICKFILES_DIR:-$HOME/.config/nickfiles}"
 export NICKFILES_DIR
 
-exec just --justfile "$NICKFILES_DIR/justfile" --working-directory "$HOME" "$@"
+nickfiles_just() {
+  just --justfile "$NICKFILES_DIR/justfile" --working-directory "$HOME" "$@"
+}
+
+# Number the step headings ("3/13: Homebrew"): a dry run prints every recipe this command will run, once
+# each, so count the headings in it. Then each heading bumps the counter in $NICKFILES_STEPS.
+NICKFILES_STEPS=$(mktemp "${TMPDIR:-/tmp}/nickfiles-steps.XXXXXX")
+export NICKFILES_STEPS
+trap 'rm -f "$NICKFILES_STEPS"' EXIT
+trap 'exit 130' INT TERM
+total=$(nickfiles_just --dry-run "$@" 2>&1 | grep -c '^# nickfiles: step heading')
+echo "0 $total" > "$NICKFILES_STEPS"
+
+nickfiles_just "$@"
