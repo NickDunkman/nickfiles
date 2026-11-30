@@ -10,7 +10,7 @@
 [user]
 	name = Nick Dunkman
 	email = nickdunkman@gmail.com
-	signingkey = 6E98D8371DDEC882
+	signingkey = 1580AA895D8C2F67
 [pull]
 	ff = only
 [difftool "sourcetree"]
